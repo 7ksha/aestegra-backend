@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Manage Pages</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/admin/admin.js" defer></script>
+</head>
+<body class="bg-gray-100">
+    <div class="flex h-screen">
+        <div class="w-64 bg-gray-900 text-white">
+            <div class="p-4 text-xl font-bold">Aestegra CMS</div>
+            <nav class="mt-8">
+                <a href="/admin/dashboard" class="block py-2 px-4 hover:bg-gray-700">Dashboard</a>
+                <a href="/admin/pages" class="block py-2 px-4 bg-gray-800">Pages</a>
+                <a href="/admin/services" class="block py-2 px-4 hover:bg-gray-700">Services</a>
+                <a href="/admin/projects" class="block py-2 px-4 hover:bg-gray-700">Projects</a>
+                <a href="/admin/blog" class="block py-2 px-4 hover:bg-gray-700">Blog Posts</a>
+                <a href="/admin/media" class="block py-2 px-4 hover:bg-gray-700">Media</a>
+                <a href="/admin/settings" class="block py-2 px-4 hover:bg-gray-700">Settings</a>
+            </nav>
+        </div>
+        <div class="flex-1 p-6">
+            <div class="flex justify-between items-center mb-6">
+                <h1 class="text-3xl font-bold">Pages</h1>
+                <button onclick="showPageForm()" class="bg-blue-600 text-white px-4 py-2 rounded">+ New Page</button>
+            </div>
+            <div class="bg-white rounded shadow overflow-hidden">
+                <table class="min-w-full">
+                    <thead class="bg-gray-800 text-white">
+                        <tr><th class="p-3 text-left">ID</th><th>Slug</th><th>Title</th><th>Published</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="pagesTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div id="pageModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center">
+        <div class="bg-white p-6 rounded w-96">
+            <h2 class="text-xl font-bold mb-4" id="modalTitle">Add Page</h2>
+            <input type="hidden" id="pageId">
+            <input type="text" id="slug" placeholder="Slug" class="w-full p-2 border mb-2 rounded">
+            <input type="text" id="title" placeholder="Title" class="w-full p-2 border mb-2 rounded">
+            <textarea id="metaDescription" placeholder="Meta Description" class="w-full p-2 border mb-2 rounded"></textarea>
+            <textarea id="content" placeholder="Content (JSON)" class="w-full p-2 border mb-2 rounded" rows="5"></textarea>
+            <label class="flex items-center mb-4"><input type="checkbox" id="isPublished"> Is Published</label>
+            <div class="flex justify-end">
+                <button onclick="closeModal()" class="bg-gray-500 text-white px-4 py-2 rounded mr-2">Cancel</button>
+                <button onclick="savePage()" class="bg-blue-600 text-white px-4 py-2 rounded">Save</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        async function loadPages() {
+            const token = localStorage.getItem('access_token');
+            const res = await fetch('/api/v1/admin/pages', { headers: { 'Authorization': `Bearer ${token}` } });
+            const pages = await res.json();
+            const tbody = document.getElementById('pagesTable');
+            tbody.innerHTML = '';
+            pages.forEach(p => {
+                const row = `<tr class="border-b">
+                    <td class="p-3">${p.id}</td>
+                    <td class="p-3">${p.slug}</td>
+                    <td class="p-3">${p.title}</td>
+                    <td class="p-3">${p.is_published ? 'Yes' : 'No'}</td>
+                    <td class="p-3">
+                        <button onclick="editPage(${p.id})" class="text-blue-600 mr-2">Edit</button>
+                        <button onclick="deletePage(${p.id})" class="text-red-600">Delete</button>
+                    </td>
+                </tr>`;
+                tbody.innerHTML += row;
+            });
+        }
+        function showPageForm() {
+            document.getElementById('modalTitle').innerText = 'Add Page';
+            document.getElementById('pageId').value = '';
+            document.getElementById('slug').value = '';
+            document.getElementById('title').value = '';
+            document.getElementById('metaDescription').value = '';
+            document.getElementById('content').value = '{}';
+            document.getElementById('isPublished').checked = false;
+            document.getElementById('pageModal').classList.remove('hidden');
+            document.getElementById('pageModal').style.display = 'flex';
+        }
+        async function editPage(id) {
+            const token = localStorage.getItem('access_token');
+            const res = await fetch(`/api/v1/admin/pages/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const page = await res.json();
+            document.getElementById('modalTitle').innerText = 'Edit Page';
+            document.getElementById('pageId').value = page.id;
+            document.getElementById('slug').value = page.slug;
+            document.getElementById('title').value = page.title;
+            document.getElementById('metaDescription').value = page.meta_description || '';
+            document.getElementById('content').value = JSON.stringify(page.content, null, 2);
+            document.getElementById('isPublished').checked = page.is_published;
+            document.getElementById('pageModal').classList.remove('hidden');
+            document.getElementById('pageModal').style.display = 'flex';
+        }
+        async function savePage() {
+            const token = localStorage.getItem('access_token');
+            const id = document.getElementById('pageId').value;
+            const data = {
+                slug: document.getElementById('slug').value,
+                title: document.getElementById('title').value,
+                meta_description: document.getElementById('metaDescription').value,
+                content: JSON.parse(document.getElementById('content').value),
+                is_published: document.getElementById('isPublished').checked
+            };
+            const url = id ? `/api/v1/admin/pages/${id}` : '/api/v1/admin/pages';
+            const method = id ? 'PUT' : 'POST';
+            const res = await fetch(url, {
+                method,
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            if (res.ok) {
+                closeModal();
+                loadPages();
+            } else {
+                alert('Error saving page');
+            }
+        }
+        async function deletePage(id) {
+            if (!confirm('Delete this page?')) return;
+            const token = localStorage.getItem('access_token');
+            await fetch(`/api/v1/admin/pages/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+            loadPages();
+        }
+        function closeModal() {
+            document.getElementById('pageModal').classList.add('hidden');
+            document.getElementById('pageModal').style.display = 'none';
+        }
+        loadPages();
+    </script>
+</body>
+</html>

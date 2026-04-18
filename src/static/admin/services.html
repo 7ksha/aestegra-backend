@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Manage Services</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/admin/admin.js" defer></script>
+</head>
+<body class="bg-gray-100">
+    <div class="flex h-screen">
+        <div class="w-64 bg-gray-900 text-white">
+            <div class="p-4 text-xl font-bold">Aestegra CMS</div>
+            <nav class="mt-8">
+                <a href="/admin/dashboard" class="block py-2 px-4 hover:bg-gray-700">Dashboard</a>
+                <a href="/admin/pages" class="block py-2 px-4 hover:bg-gray-700">Pages</a>
+                <a href="/admin/services" class="block py-2 px-4 bg-gray-800">Services</a>
+                <a href="/admin/projects" class="block py-2 px-4 hover:bg-gray-700">Projects</a>
+                <a href="/admin/blog" class="block py-2 px-4 hover:bg-gray-700">Blog Posts</a>
+                <a href="/admin/media" class="block py-2 px-4 hover:bg-gray-700">Media</a>
+                <a href="/admin/settings" class="block py-2 px-4 hover:bg-gray-700">Settings</a>
+            </nav>
+        </div>
+        <div class="flex-1 p-6">
+            <div class="flex justify-between items-center mb-6">
+                <h1 class="text-3xl font-bold">Services</h1>
+                <button onclick="showServiceForm()" class="bg-blue-600 text-white px-4 py-2 rounded">+ New Service</button>
+            </div>
+            <div class="bg-white rounded shadow overflow-hidden">
+                <table class="min-w-full">
+                    <thead class="bg-gray-800 text-white"><tr><th class="p-3">ID</th><th>Title</th><th>Description</th><th>Active</th><th>Actions</th></tr></thead>
+                    <tbody id="servicesTable"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div id="serviceModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center">
+        <div class="bg-white p-6 rounded w-96">
+            <h2 class="text-xl font-bold mb-4" id="modalTitle">Add Service</h2>
+            <input type="hidden" id="serviceId">
+            <input type="text" id="title" placeholder="Title" class="w-full p-2 border mb-2 rounded">
+            <textarea id="description" placeholder="Description" class="w-full p-2 border mb-2 rounded"></textarea>
+            <input type="text" id="icon" placeholder="Icon class" class="w-full p-2 border mb-2 rounded">
+            <input type="text" id="image" placeholder="Image URL" class="w-full p-2 border mb-2 rounded">
+            <input type="number" id="order" placeholder="Order" class="w-full p-2 border mb-2 rounded">
+            <label class="flex items-center mb-4"><input type="checkbox" id="isActive"> Active</label>
+            <div class="flex justify-end">
+                <button onclick="closeModal()" class="bg-gray-500 text-white px-4 py-2 rounded mr-2">Cancel</button>
+                <button onclick="saveService()" class="bg-blue-600 text-white px-4 py-2 rounded">Save</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        async function loadServices() {
+            const token = localStorage.getItem('access_token');
+            const res = await fetch('/api/v1/admin/services', { headers: { 'Authorization': `Bearer ${token}` } });
+            const services = await res.json();
+            const tbody = document.getElementById('servicesTable');
+            tbody.innerHTML = '';
+            services.forEach(s => {
+                tbody.innerHTML += `<tr class="border-b"><td class="p-3">${s.id}</td><td class="p-3">${s.title}</td><td class="p-3">${s.description.substring(0,50)}</td><td class="p-3">${s.is_active ? 'Yes' : 'No'}</td><td class="p-3"><button onclick="editService(${s.id})" class="text-blue-600 mr-2">Edit</button><button onclick="deleteService(${s.id})" class="text-red-600">Delete</button></td></tr>`;
+            });
+        }
+        function showServiceForm() {
+            document.getElementById('modalTitle').innerText = 'Add Service';
+            document.getElementById('serviceId').value = '';
+            document.getElementById('title').value = '';
+            document.getElementById('description').value = '';
+            document.getElementById('icon').value = '';
+            document.getElementById('image').value = '';
+            document.getElementById('order').value = '0';
+            document.getElementById('isActive').checked = true;
+            document.getElementById('serviceModal').classList.remove('hidden');
+            document.getElementById('serviceModal').style.display = 'flex';
+        }
+        async function editService(id) {
+            const token = localStorage.getItem('access_token');
+            const res = await fetch(`/api/v1/admin/services/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
+            const s = await res.json();
+            document.getElementById('modalTitle').innerText = 'Edit Service';
+            document.getElementById('serviceId').value = s.id;
+            document.getElementById('title').value = s.title;
+            document.getElementById('description').value = s.description;
+            document.getElementById('icon').value = s.icon || '';
+            document.getElementById('image').value = s.image || '';
+            document.getElementById('order').value = s.order;
+            document.getElementById('isActive').checked = s.is_active;
+            document.getElementById('serviceModal').classList.remove('hidden');
+            document.getElementById('serviceModal').style.display = 'flex';
+        }
+        async function saveService() {
+            const token = localStorage.getItem('access_token');
+            const id = document.getElementById('serviceId').value;
+            const data = {
+                title: document.getElementById('title').value,
+                description: document.getElementById('description').value,
+                icon: document.getElementById('icon').value,
+                image: document.getElementById('image').value,
+                order: parseInt(document.getElementById('order').value),
+                is_active: document.getElementById('isActive').checked
+            };
+            const url = id ? `/api/v1/admin/services/${id}` : '/api/v1/admin/services';
+            const method = id ? 'PUT' : 'POST';
+            const res = await fetch(url, { method, headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            if (res.ok) { closeModal(); loadServices(); }
+            else alert('Error saving service');
+        }
+        async function deleteService(id) {
+            if (!confirm('Delete?')) return;
+            const token = localStorage.getItem('access_token');
+            await fetch(`/api/v1/admin/services/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+            loadServices();
+        }
+        function closeModal() {
+            document.getElementById('serviceModal').classList.add('hidden');
+            document.getElementById('serviceModal').style.display = 'none';
+        }
+        loadServices();
+    </script>
+</body>
+</html>
